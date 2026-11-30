@@ -1,6 +1,7 @@
 services:
   usuarios-db:
     image: postgres:16-alpine
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10"]
     env_file:
       - ./servicios/usuarios/.env
     ports:
@@ -18,6 +19,7 @@ services:
 
   productos-db:
     image: postgres:16-alpine
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10"]
     env_file:
       - ./servicios/productos/.env
     ports:
@@ -35,6 +37,7 @@ services:
 
   ventas-db:
     image: postgres:16-alpine
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10"]
     env_file:
       - ./servicios/ventas/.env
     ports:
@@ -52,8 +55,8 @@ services:
 
   usuarios-api:
     build:
-      context: ./servicios/placeholder
-    image: ecommerce-api-placeholder:local
+      context: ./servicios/usuarios
+    image: ecommerce-usuarios-api:local
     env_file:
       - ./servicios/usuarios/.env
     environment:
@@ -74,8 +77,8 @@ services:
 
   productos-api:
     build:
-      context: ./servicios/placeholder
-    image: ecommerce-api-placeholder:local
+      context: ./servicios/productos
+    image: ecommerce-productos-api:local
     env_file:
       - ./servicios/productos/.env
     environment:
@@ -96,12 +99,13 @@ services:
 
   ventas-api:
     build:
-      context: ./servicios/placeholder
-    image: ecommerce-api-placeholder:local
+      context: ./servicios/ventas
+    image: ecommerce-ventas-api:local
     env_file:
       - ./servicios/ventas/.env
     environment:
       SERVICE_NAME: ventas
+      PRODUCTOS_API_URL: http://productos-api:8080
     ports:
       - "8003:8080"
     depends_on:
@@ -116,6 +120,301 @@ services:
       retries: 5
       start_period: 5s
 
+  web:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+    depends_on:
+      productos-api:
+        condition: service_healthy
+      ventas-api:
+        condition: service_healthy
+    networks:
+      - ecommerce_net
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v26.2.6
+    command:
+      - redpanda
+      - start
+      - --kafka-addr
+      - internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr
+      - internal://redpanda:9092,external://localhost:19092
+      - --rpc-addr
+      - redpanda:33145
+      - --advertise-rpc-addr
+      - redpanda:33145
+      - --mode
+      - dev-container
+      - --smp
+      - "1"
+    ports:
+      - "19092:19092"
+      - "19644:9644"
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    networks:
+      - ecommerce_net
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  debezium-connect:
+    image: quay.io/debezium/connect:3.7.0.Final
+    environment:
+      BOOTSTRAP_SERVERS: redpanda:9092
+      GROUP_ID: ecommerce-connect
+      CONFIG_STORAGE_TOPIC: ecommerce.connect.configs
+      OFFSET_STORAGE_TOPIC: ecommerce.connect.offsets
+      STATUS_STORAGE_TOPIC: ecommerce.connect.status
+      CONFIG_STORAGE_REPLICATION_FACTOR: "1"
+      OFFSET_STORAGE_REPLICATION_FACTOR: "1"
+      STATUS_STORAGE_REPLICATION_FACTOR: "1"
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+    ports:
+      - "8083:8083"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      usuarios-db:
+        condition: service_healthy
+      productos-db:
+        condition: service_healthy
+      ventas-db:
+        condition: service_healthy
+    networks:
+      - ecommerce_net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/connectors"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+  cdc-register:
+    image: python:3.13-slim
+    command: ["python", "/app/register_connectors.py"]
+    volumes:
+      - ./cdc/register_connectors.py:/app/register_connectors.py:ro
+      - ./servicios/usuarios/.env:/run/config/usuarios.env:ro
+      - ./servicios/productos/.env:/run/config/productos.env:ro
+      - ./servicios/ventas/.env:/run/config/ventas.env:ro
+    environment:
+      CONNECT_URL: http://debezium-connect:8083
+    depends_on:
+      debezium-connect:
+        condition: service_healthy
+    networks:
+      - ecommerce_net
+    restart: "no"
+
+  cdc-event-transformer:
+    build:
+      context: ./cdc
+    image: ecommerce-cdc-transformer:local
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      KAFKA_CONSUMER_GROUP: ecommerce-cdc-normalizer
+    depends_on:
+      cdc-register:
+        condition: service_completed_successfully
+    networks:
+      - ecommerce_net
+    restart: unless-stopped
+
+  minio:
+    image: quay.io/minio/aistor/minio:latest
+    command: ["server", "/mnt/data", "--license", "/minio.license", "--console-address", ":9001"]
+    env_file:
+      - ./secrets/.env
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/mnt/data
+      - type: bind
+        source: ./secrets/minio.license
+        target: /minio.license
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - ecommerce_net
+    restart: unless-stopped
+
+  cdc-raw-bronze:
+    build:
+      context: ./cdc
+      dockerfile: Dockerfile.bronze
+    image: ecommerce-cdc-raw-bronze:local
+    env_file:
+      - ./secrets/.env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      KAFKA_CONSUMER_GROUP: ecommerce-raw-bronze
+      MINIO_ENDPOINT_URL: http://minio:9000
+      MINIO_BUCKET: lake
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    networks:
+      - ecommerce_net
+    restart: unless-stopped
+
+  gold-builder:
+    build:
+      context: ./cdc
+      dockerfile: Dockerfile.gold
+    image: ecommerce-gold-builder:local
+    env_file:
+      - ./secrets/.env
+    environment:
+      MINIO_ENDPOINT_URL: http://minio:9000
+      MINIO_BUCKET: lake
+    depends_on:
+      minio:
+        condition: service_started
+    networks:
+      - ecommerce_net
+    profiles:
+      - analytics
+    restart: "no"
+
+  dwh-db:
+    image: postgres:16-alpine
+    env_file:
+      - ./secrets/dwh.env
+    ports:
+      - "5436:5432"
+    volumes:
+      - dwh-db-data:/var/lib/postgresql/data
+      - ./dwh/init/001_schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+    networks:
+      - ecommerce_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  dwh-loader:
+    build:
+      context: ./dwh
+      dockerfile: Dockerfile
+    image: ecommerce-dwh-loader:local
+    env_file:
+      - ./secrets/dwh.env
+      - ./secrets/.env
+    environment:
+      DWH_HOST: dwh-db
+      MINIO_ENDPOINT_URL: http://minio:9000
+      MINIO_BUCKET: lake
+    depends_on:
+      dwh-db:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    networks:
+      - ecommerce_net
+    profiles:
+      - analytics
+    restart: "no"
+
+  metabase:
+    image: metabase/metabase:v0.65.4
+    env_file:
+      - ./secrets/metabase-key.env
+    environment:
+      MB_DB_FILE: /metabase-data/metabase.db
+      MB_SITE_NAME: E-commerce
+      MB_SITE_LOCALE: es
+    ports:
+      - "3000:3000"
+    volumes:
+      - metabase-data:/metabase-data
+    depends_on:
+      dwh-db:
+        condition: service_healthy
+    networks:
+      - ecommerce_net
+    restart: unless-stopped
+
+  metabase-provisioner:
+    build:
+      context: ./dwh
+      dockerfile: Dockerfile.metabase-provisioner
+    image: ecommerce-metabase-provisioner:local
+    env_file:
+      - ./secrets/bi.env
+    environment:
+      METABASE_URL: http://metabase:3000
+      DWH_HOST: dwh-db
+    depends_on:
+      metabase:
+        condition: service_started
+      dwh-db:
+        condition: service_healthy
+    networks:
+      - ecommerce_net
+    profiles:
+      - analytics
+    restart: "no"
+
+  ollama:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+    volumes:
+      - ollama-data:/root/.ollama
+    networks:
+      - ecommerce_net
+    profiles:
+      - agent
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  daily-agent:
+    build:
+      context: ./agente
+    image: ecommerce-daily-agent:local
+    env_file:
+      - ./secrets/dwh.env
+    environment:
+      DWH_HOST: dwh-db
+      DWH_PORT: 5432
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: llama3.2:1b
+      REPORT_DIR: /reports
+    volumes:
+      - ./agente/resumenes:/reports
+    depends_on:
+      dwh-db:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    networks:
+      - ecommerce_net
+    profiles:
+      - agent
+    restart: "no"
+
 networks:
   ecommerce_net:
     name: ecommerce_net
@@ -125,3 +424,8 @@ volumes:
   usuarios-db-data:
   productos-db-data:
   ventas-db-data:
+  redpanda-data:
+  minio-data:
+  dwh-db-data:
+  metabase-data:
+  ollama-data:

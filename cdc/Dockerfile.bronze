@@ -1,0 +1,8 @@
+FROM python:3.13-slim
+
+WORKDIR /app
+COPY requirements.txt requirements-bronze.txt ./
+RUN pip install --no-cache-dir -r requirements-bronze.txt
+COPY bronze_writer.py ./
+
+CMD ["python", "bronze_writer.py"]

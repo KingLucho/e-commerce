@@ -1,6 +1,8 @@
-# Contratos de API — Fase 0
+# Contratos de API — Usuarios, Productos y Ventas
 
-Este documento fija los contratos de Usuarios, Productos y Ventas para la implementación posterior. Los ejemplos omiten campos no relevantes. Los errores usan el formato estándar de FastAPI: `{"detail": "mensaje"}` para errores explícitos y el formato estándar de `detail` para validación. No se añaden códigos de error propios.
+Este documento describe los contratos implementados para Usuarios, Productos y Ventas en la Fase 1 y sirve como referencia del comportamiento de sus APIs. Los ejemplos omiten campos no relevantes. Los errores usan el formato estándar de FastAPI: `{"detail": "mensaje"}` para errores explícitos y el formato estándar de `detail` para validación. No se añaden códigos de error propios.
+
+La ampliación de Fase 2 añade `POST /usuarios/login` y autenticación Bearer únicamente en `POST /ventas`; los demás endpoints conservan su acceso público. La ampliación y sus decisiones se registran en [ADR-002](../decisiones/ADR-002-observabilidad-y-seguridad.md).
 
 Las fechas y horas se serializan en ISO 8601 UTC, por ejemplo `2026-09-28T14:30:00Z`. Los importes monetarios se representan como cadenas decimales JSON (por ejemplo, `"19.99"`) para conservar la precisión de `NUMERIC(10,2)`. Los secretos y hashes nunca se devuelven.
 
@@ -10,7 +12,7 @@ Los tres servicios exponen además `GET /health`, que devuelve HTTP `200` con `{
 
 Los contratos se limitan a los endpoints enumerados explícitamente en los apartados 1.1, 1.2 y 1.3 de la Fase 1:
 
-- **Usuarios:** `POST /usuarios`, `GET /usuarios/{id}`, `GET /usuarios`, `PUT /usuarios/{id}`.
+- **Usuarios:** `POST /usuarios`, `POST /usuarios/login`, `GET /usuarios/{id}`, `GET /usuarios`, `PUT /usuarios/{id}`.
 - **Productos:** `POST /productos`, `GET /productos/{id}`, `GET /productos`, `PUT /productos/{id}/stock`.
 - **Ventas:** `POST /ventas`, `GET /ventas/{id}`, `GET /ventas?usuario_id=X`.
 
@@ -21,11 +23,14 @@ No se añade un endpoint `DELETE` a ninguno de los servicios. La checklist de Fa
 | Endpoint | Método | Request | Response de éxito |
 |---|---|---|---|
 | `/usuarios` | POST | `{nombre, email, password, pais?}` | `201 Created`: `{id, nombre, email, fecha_registro}` |
+| `/usuarios/login` | POST | `{email, password}` | `200 OK`: `{access_token, token_type, expires_in, usuario_id}` |
 | `/usuarios/{id}` | GET | — | `200 OK`: `{id, nombre, email, fecha_registro, pais}` |
 | `/usuarios` | GET | Query opcional `page`, `size` | `200 OK`: `{items, page, size, total}` |
 | `/usuarios/{id}` | PUT | Actualización parcial; para crear: `{nombre, email, password, pais?}` | Si existe, `200 OK`; si no existe, `201 Created`. En ambos casos: `{id, nombre, email, fecha_registro, pais}` |
 
 ### Reglas de Usuarios
+
+- `POST /usuarios/login` normaliza el email con las mismas reglas del resto de Usuarios. Si email y contraseña coinciden, devuelve un JWT Bearer firmado con HS256, con vigencia de 1800 segundos e ID de usuario en `usuario_id`; credenciales inválidas devuelven `401 Unauthorized` con un mensaje genérico.
 
 - `POST /usuarios` requiere `nombre`, `email` y `password`. `pais` es opcional y anulable.
 - `nombre` se recorta; no puede quedar vacío ni superar 100 caracteres. La longitud máxima se comprueba después del recorte.
@@ -77,6 +82,8 @@ Cada elemento de `items` en respuestas de Ventas contiene `{producto_id, cantida
 
 ### Reglas de Ventas
 
+- `POST /ventas` requiere `Authorization: Bearer <access_token>`. El token debe tener firma HS256 válida, no estar vencido y corresponder al mismo `usuario_id` del cuerpo. Sin token o con token inválido/vencido devuelve `401 Unauthorized`; si el token pertenece a otro usuario devuelve `403 Forbidden`. Las consultas de Ventas siguen siendo públicas.
+
 - `usuario_id` debe ser un entero positivo dentro del rango de `INT` de PostgreSQL. Ventas lo conserva como referencia lógica y no consulta Usuarios para comprobar su existencia.
 - `items` debe contener al menos una línea. Cada `producto_id` debe aparecer una sola vez; duplicados producen error de validación.
 - Cada `producto_id` debe ser un entero entre 1 y `2147483647`. Cada `cantidad` debe ser un entero entre 1 y `2147483647`.
@@ -92,6 +99,8 @@ Cada elemento de `items` en respuestas de Ventas contiene `{producto_id, cantida
 ## Resumen de estados HTTP
 
 - `200 OK`: consultas y actualizaciones completadas.
+- `401 Unauthorized`: credenciales de login incorrectas o token ausente, inválido o vencido en `POST /ventas`.
+- `403 Forbidden`: el token de `POST /ventas` pertenece a un usuario distinto del indicado en la compra.
 - `201 Created`: altas de Usuarios, Productos y Ventas; también creación por `PUT` de Usuarios.
 - `404 Not Found`: recurso individual inexistente o producto referenciado que no existe.
 - `409 Conflict`: email duplicado, stock insuficiente o conflicto de stock durante un ajuste.

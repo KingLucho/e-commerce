@@ -1,0 +1,50 @@
+name: ecommerce-test
+
+services:
+  usuarios-db-test:
+    image: postgres:16-alpine
+    env_file:
+      - ./servicios/usuarios/.env.test
+    volumes:
+      - ./docker/postgres-test-entrypoint.sh:/docker-entrypoint-test.sh:ro
+    entrypoint: ["/bin/sh", "/docker-entrypoint-test.sh"]
+    command: ["postgres"]
+    ports:
+      - "15433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  productos-db-test:
+    image: postgres:16-alpine
+    env_file:
+      - ./servicios/productos/.env.test
+    volumes:
+      - ./docker/postgres-test-entrypoint.sh:/docker-entrypoint-test.sh:ro
+    entrypoint: ["/bin/sh", "/docker-entrypoint-test.sh"]
+    command: ["postgres"]
+    ports:
+      - "15434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ventas-db-test:
+    image: postgres:16-alpine
+    env_file:
+      - ./servicios/ventas/.env.test
+    volumes:
+      - ./docker/postgres-test-entrypoint.sh:/docker-entrypoint-test.sh:ro
+    entrypoint: ["/bin/sh", "/docker-entrypoint-test.sh"]
+    command: ["postgres"]
+    ports:
+      - "15435:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10

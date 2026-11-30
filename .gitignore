@@ -1,6 +1,9 @@
 # Secretos locales por servicio
 **/.env
 !**/.env.example
+**/.env.test
+!**/.env.test.example
+secrets/
 
 # Entornos y artefactos locales de Python
 .venv/

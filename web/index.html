@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7f4">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Verde — tienda online</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="site-header-wrap">
+    <header class="site-header" id="masthead">
+      <a class="brand" href="#top" aria-label="Verde, inicio">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none"><path d="M6 11h20l-2 15H8L6 11Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11 12V9a5 5 0 0 1 10 0v3M12 18c2 2 6 2 8 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </span>
+        <span class="brand-copy"><strong>verde</strong><small>TIENDA ONLINE</small></span>
+      </a>
+      <nav class="primary-nav" aria-label="Navegación principal">
+        <a href="#top">Inicio</a>
+        <a href="#access-panel">Mi cuenta</a>
+      </nav>
+    </header>
+  </div>
+
+  <main id="top">
+    <section id="access-panel" class="access-panel" aria-labelledby="access-title">
+      <div class="access-heading">
+        <p class="eyebrow">Una compra más sencilla</p>
+        <h1 id="access-title">Todo lo que buscas,<br><span>en un solo lugar.</span></h1>
+        <p>Inicia sesión o crea tu cuenta para descubrir nuestra selección.</p>
+      </div>
+
+      <div class="access-layout">
+        <div class="access-card">
+          <h2>Te damos la bienvenida</h2>
+          <p class="form-intro">Accede a tu cuenta o regístrate en unos segundos.</p>
+          <div class="access-options" role="group" aria-label="Opciones de acceso">
+            <button id="show-login" type="button" aria-pressed="true">Iniciar sesión</button>
+            <button id="show-register" class="secondary" type="button" aria-pressed="false">Crear cuenta</button>
+          </div>
+
+          <form id="login-form">
+            <label for="login-email">Correo electrónico</label>
+            <input id="login-email" name="email" type="email" autocomplete="email" placeholder="tu@correo.com" required maxlength="150">
+            <label for="login-password">Contraseña</label>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Tu contraseña" required>
+            <button id="login-button" class="form-submit" type="submit">Entrar en mi cuenta <span aria-hidden="true">→</span></button>
+          </form>
+          <p id="login-message" class="message" role="status" aria-live="polite"></p>
+
+          <form id="register-form" hidden>
+            <label for="register-name">Nombre</label>
+            <input id="register-name" name="nombre" type="text" autocomplete="name" placeholder="Cómo te llamas" required minlength="1" maxlength="100">
+            <label for="register-email">Correo electrónico</label>
+            <input id="register-email" name="email" type="email" autocomplete="email" placeholder="tu@correo.com" required maxlength="150">
+            <label for="register-password">Contraseña</label>
+            <input id="register-password" name="password" type="password" autocomplete="new-password" placeholder="Al menos 8 caracteres" required minlength="8">
+            <label for="register-password-confirm">Confirmar contraseña</label>
+            <input id="register-password-confirm" name="password-confirm" type="password" autocomplete="new-password" placeholder="Repite tu contraseña" required minlength="8">
+            <button id="register-button" class="form-submit" type="submit">Crear mi cuenta <span aria-hidden="true">→</span></button>
+          </form>
+          <p id="register-message" class="message" role="status" aria-live="polite"></p>
+          <p class="privacy-note"><span aria-hidden="true">●</span> Tus datos se mantienen protegidos.</p>
+        </div>
+
+        <aside class="access-aside" aria-label="Ventajas de comprar en Verde">
+          <div class="aside-art" aria-hidden="true">
+            <span class="art-orbit orbit-one"></span><span class="art-orbit orbit-two"></span>
+            <div class="art-bag"><svg viewBox="0 0 120 120" fill="none"><path d="M22 42h76l-7 59H29l-7-59Z" fill="#fff"/><path d="M40 43V34a20 20 0 0 1 40 0v9" stroke="#315b48" stroke-width="5" stroke-linecap="round"/><path d="M46 68c8 8 20 8 28 0" stroke="#94aa99" stroke-width="4" stroke-linecap="round"/></svg></div>
+            <span class="art-leaf leaf-one"></span><span class="art-leaf leaf-two"></span>
+          </div>
+          <div class="aside-copy">
+            <p class="eyebrow">Bienvenido a Verde</p>
+            <h2>Elige con calma.<br>Disfruta cada compra.</h2>
+            <p>Encuentra productos que encajan contigo, en una experiencia clara y fácil de usar.</p>
+          </div>
+          <div class="aside-footer"><span></span> Una experiencia pensada para ti</div>
+        </aside>
+      </div>
+    </section>
+
+    <div id="shop" hidden>
+      <nav class="shop-nav" aria-label="Navegación de la tienda">
+        <a href="#catalog-title">Catálogo</a>
+        <a href="#cart-title">Mi carrito</a>
+      </nav>
+      <section class="shop-welcome" aria-label="Sesión">
+        <div class="welcome-copy"><span class="welcome-icon" aria-hidden="true">✓</span><p id="session-message" class="message success" role="status"></p></div>
+        <button id="logout" class="secondary logout-button" type="button"><span aria-hidden="true">↗</span> Cerrar sesión</button>
+      </section>
+
+      <section class="catalog-section" aria-labelledby="catalog-title">
+        <div class="section-heading">
+          <div><p class="eyebrow">Selección para ti</p><h2 id="catalog-title">Descubre el catálogo</h2></div>
+          <button id="reload" class="secondary" type="button"><span aria-hidden="true">↻</span> Actualizar</button>
+        </div>
+        <p id="catalog-message" class="message" role="status" aria-live="polite"></p>
+        <div id="products" class="products"></div>
+      </section>
+
+      <section class="cart-section" aria-labelledby="cart-title">
+        <div class="section-heading cart-heading"><div><p class="eyebrow">Tu selección</p><h2 id="cart-title">Tu carrito</h2></div><span class="cart-bag" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 8h16l-1.5 13h-13L4 8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 8V6a4 4 0 0 1 8 0v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span></div>
+        <ul id="cart" class="cart"></ul>
+        <p id="cart-empty" class="cart-empty"><span class="empty-bag" aria-hidden="true">⌑</span><strong>Tu carrito está vacío</strong><span>Cuando encuentres algo que te guste, añádelo aquí.</span></p>
+        <div class="checkout"><button id="checkout" type="button" disabled>Continuar con la compra <span aria-hidden="true">→</span></button></div>
+        <p id="checkout-message" class="message" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+  </main>
+  <footer class="site-footer"><span>verde</span><span>Compra con confianza · © 2026</span></footer>
+  <script src="config.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
